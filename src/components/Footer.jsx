@@ -1,10 +1,9 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import { Phone, Mail } from 'lucide-react';
 
 const Footer = () => {
   return (
-    <footer className="bg-[#000000] text-[#ffffff] pt-16 pb-8 mt-auto border-t border-[#ffffff]/10">
+    <footer className="bg-[#000000] text-[#ffffff] pt-16 pb-[calc(env(safe-area-inset-bottom)+2rem)] mt-auto border-t border-[#ffffff]/10">
       <div className="w-full mx-auto px-4 sm:px-8 lg:px-16 2xl:px-32">
         
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-16">
@@ -54,11 +53,11 @@ const Footer = () => {
             <div className="border border-[#ffffff]/10 rounded-2xl p-6 bg-[#121212] space-y-5">
               <div className="flex items-center space-x-3 text-[#ffffff]/80">
                 <Phone size={20} className="text-[#00DF81] flex-shrink-0" />
-                <span className="text-[16px] font-medium">+91 73069 22073</span>
+                <a href="tel:+917306922073" className="text-[16px] font-medium hover:text-[#00DF81]">+91 73069 22073</a>
               </div>
               <div className="flex items-center space-x-3 text-[#ffffff]/80">
                 <Mail size={20} className="text-[#00DF81] flex-shrink-0" />
-                <span className="text-[16px] font-medium">hello@gearzi.com</span>
+                <a href="mailto:hello@gearzi.com" className="text-[16px] font-medium hover:text-[#00DF81] break-all">hello@gearzi.com</a>
               </div>
             </div>
           </div>

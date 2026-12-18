@@ -1,4 +1,3 @@
-import React from 'react';
 import { Search, CalendarCheck, Truck, RotateCcw } from 'lucide-react';
 
 const HowItWorks = () => {
@@ -38,10 +37,10 @@ const HowItWorks = () => {
       
       <div className="w-full mx-auto px-4 sm:px-8 lg:px-16 2xl:px-32 flex-1 flex flex-col">
         
-        <div className="bg-[#101114] border border-[#ffffff]/10 rounded-[2.5rem] p-8 md:p-12 lg:p-16 relative shadow-2xl overflow-hidden min-h-[750px] flex flex-col">
+        <div className="bg-[#101114] border border-[#ffffff]/10 rounded-[2rem] sm:rounded-[2.5rem] p-6 sm:p-8 md:p-12 lg:p-16 relative shadow-2xl overflow-hidden lg:min-h-[750px] flex flex-col">
 
           <div className="max-w-3xl relative z-10 mb-16 lg:mb-4">
-            <h1 className="text-4xl md:text-5xl lg:text-[54px] font-medium leading-[1.1] tracking-tight text-white mb-6">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-[54px] font-medium leading-[1.1] tracking-tight text-white mb-6">
               Renting professional gear should be as <span className="text-[#00DF81] font-bold">seamless and fast</span> as taking a photograph.
             </h1>
             <p className="text-[#00DF81] font-bold tracking-widest uppercase text-sm flex items-center gap-2">

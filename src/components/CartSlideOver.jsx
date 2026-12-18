@@ -1,9 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Trash2, Minus, Plus, ShoppingCart, ArrowRight, Check, Loader2, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useCart } from '../context/CartContext';
-import { useAuth } from '../context/AuthProvider';
+import { useCart } from '../context/cart';
+import { useAuth } from '../context/AuthContext';
 import { rentalService, getApiError } from '../api/services';
+import useBodyScrollLock from '../hooks/useBodyScrollLock';
+import { optimizeImage, hideOnError } from '../utils/image';
+
+// Send the calendar day the user picked, not its UTC equivalent
+// (toISOString() turns local midnight in IST into the previous day).
+const toLocalDateTime = (date) => {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T00:00:00`;
+};
 
 const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
   const { cartItems, updateDays, removeFromCart, clearCart, startDate, endDate } = useCart();
@@ -25,19 +34,19 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
     return () => window.removeEventListener('keydown', handleEsc);
   }, [onClose]);
 
-  // Lock body scroll
-  useEffect(() => {
-    document.body.style.overflow = isOpen ? 'hidden' : 'unset';
-    return () => { document.body.style.overflow = 'unset'; };
-  }, [isOpen]);
+  // Lock body scroll (iOS-safe)
+  useBodyScrollLock(isOpen);
 
-  // Reset state when cart closes
-  useEffect(() => {
+  // Reset submit state when the cart closes (adjusting state during render,
+  // per https://react.dev/learn/you-might-not-need-an-effect)
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
     if (!isOpen) {
       setSubmitError(null);
       setSubmitSuccess(false);
     }
-  }, [isOpen]);
+  }
 
   const formatDate = (date) => {
     if (!date) return '—';
@@ -72,8 +81,8 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
         rentalService.create({
           product_id: item.id,
           customer_phone: phone,
-          start_date: startDate.toISOString(),
-          end_date: endDate.toISOString(),
+          start_date: toLocalDateTime(startDate),
+          end_date: toLocalDateTime(endDate),
           notes: `Rental request for ${item.title}. Duration: ${item.days} day(s).`,
         })
       );
@@ -106,12 +115,16 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
 
       {/* Panel */}
       <div
-        className={`fixed inset-y-0 right-0 z-[999] flex flex-col bg-[#101114] border-l border-[#ffffff]/10 shadow-2xl transform transition-transform duration-400 ease-in-out w-full sm:w-[350px] md:w-[420px] ${
-          isOpen ? 'translate-x-0' : 'translate-x-full'
+        role="dialog"
+        aria-modal="true"
+        aria-label="Your cart"
+        aria-hidden={!isOpen}
+        className={`fixed top-0 right-0 h-[100dvh] z-[999] flex flex-col bg-[#101114] border-l border-[#ffffff]/10 shadow-2xl transform transition-[transform,visibility] duration-[400ms] ease-in-out w-full sm:w-[350px] md:w-[420px] ${
+          isOpen ? 'translate-x-0' : 'translate-x-full invisible'
         }`}
       >
         {/* Header */}
-        <div className="px-6 py-5 border-b border-[#ffffff]/10 flex items-center justify-between bg-[#101114] z-10 shrink-0">
+        <div className="pt-[calc(env(safe-area-inset-top)+1.25rem)] px-6 pb-5 border-b border-[#ffffff]/10 flex items-center justify-between bg-[#101114] z-10 shrink-0">
           <div className="flex items-center gap-3">
             <h2 className="text-xl font-black text-white tracking-tight">Your Cart</h2>
             <span className="bg-[#00DF81]/10 text-[#00DF81] text-[10px] font-bold px-2 py-1 rounded-md tracking-wider uppercase">
@@ -120,7 +133,8 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
           </div>
           <button
             onClick={onClose}
-            className="text-[#ffffff]/60 hover:text-white p-2 bg-[#ffffff]/5 hover:bg-[#ffffff]/10 rounded-full transition-colors"
+            aria-label="Close cart"
+            className="text-[#ffffff]/60 hover:text-white p-2.5 bg-[#ffffff]/5 hover:bg-[#ffffff]/10 rounded-full transition-colors"
           >
             <X size={20} strokeWidth={2.5} />
           </button>
@@ -141,7 +155,7 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
 
         {/* Cart Items */}
         {!submitSuccess && (
-          <div className="flex-1 overflow-y-auto p-6 space-y-4 no-scrollbar">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4 no-scrollbar">
             {cartItems.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full opacity-60 mt-10">
                 <ShoppingCart size={56} className="mb-4 text-[#ffffff]/40" />
@@ -169,19 +183,21 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
                 {cartItems.map((item) => (
                   <div
                     key={item.id}
-                    className="bg-[#000000] border border-[#ffffff]/5 p-4 rounded-2xl flex gap-4 hover:border-[#00DF81]/30 transition-colors"
+                    className="bg-[#000000] border border-[#ffffff]/5 p-3 sm:p-4 rounded-2xl flex gap-3 sm:gap-4 hover:border-[#00DF81]/30 transition-colors"
                   >
                     {/* Image */}
                     <div className="w-20 h-20 bg-[#121212] rounded-xl border border-[#ffffff]/5 p-2 flex items-center justify-center shrink-0 overflow-hidden">
                       {item.image_url ? (
                         <img
-                          src={item.image_url}
+                          src={optimizeImage(item.image_url, 200)}
+                          onError={hideOnError}
                           alt={item.title}
                           className="max-h-full max-w-full object-contain drop-shadow-md"
                         />
                       ) : item.image ? (
                         <img
-                          src={item.image}
+                          src={optimizeImage(item.image, 200)}
+                          onError={hideOnError}
                           alt={item.title}
                           className="max-h-full max-w-full object-contain drop-shadow-md"
                         />
@@ -202,24 +218,27 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
                         <div className="flex items-center bg-[#121212] border border-[#ffffff]/10 rounded-lg p-0.5">
                           <button
                             onClick={() => updateDays(item.id, -1)}
-                            className="p-1.5 text-[#ffffff]/60 hover:text-white transition-colors"
+                            aria-label="Fewer days"
+                            className="p-2 text-[#ffffff]/60 hover:text-white transition-colors"
                           >
                             <Minus size={14} />
                           </button>
                           <span className="w-8 text-center font-bold text-xs text-white">{item.days}d</span>
                           <button
                             onClick={() => updateDays(item.id, 1)}
-                            className="p-1.5 text-[#ffffff]/60 hover:text-white transition-colors"
+                            aria-label="More days"
+                            className="p-2 text-[#ffffff]/60 hover:text-white transition-colors"
                           >
                             <Plus size={14} />
                           </button>
                         </div>
 
-                        <div className="text-right flex items-center gap-4">
+                        <div className="text-right flex items-center gap-2">
                           <p className="text-[#00DF81] font-black text-sm">₹{item.dailyRate * item.days}</p>
                           <button
                             onClick={() => removeFromCart(item.id)}
-                            className="text-[#ffffff]/30 hover:text-red-500 transition-colors"
+                            aria-label={`Remove ${item.title}`}
+                            className="p-2 -mr-2 text-[#ffffff]/30 hover:text-red-500 transition-colors"
                           >
                             <Trash2 size={16} />
                           </button>
@@ -235,7 +254,7 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
 
         {/* Checkout Section */}
         {!submitSuccess && cartItems.length > 0 && (
-          <div className="p-6 border-t border-[#ffffff]/10 bg-[#101114] shrink-0">
+          <div className="p-4 sm:p-6 pb-[calc(env(safe-area-inset-bottom)+1rem)] sm:pb-[calc(env(safe-area-inset-bottom)+1.5rem)] border-t border-[#ffffff]/10 bg-[#101114] shrink-0">
 
             {/* Error */}
             {submitError && (
@@ -253,7 +272,10 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
                 </label>
                 <input
                   type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   value={checkoutPhone}
+
                   onChange={(e) => setCheckoutPhone(e.target.value)}
                   placeholder="+91XXXXXXXXXX"
                   className="w-full bg-[#000000] border border-[#ffffff]/10 rounded-xl px-4 py-2.5 text-white text-sm font-medium placeholder-[#ffffff]/20 focus:outline-none focus:border-[#00DF81]/50 transition-colors"

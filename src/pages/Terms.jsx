@@ -1,4 +1,3 @@
-import React from 'react';
 import { Shield, Mail, Phone } from 'lucide-react';
 
 const Terms = () => {
@@ -7,12 +6,12 @@ const Terms = () => {
       
       <div className="w-full mx-auto px-4 sm:px-8 lg:px-16 2xl:px-32 flex-1 flex flex-col">
 
-        <div className="w-full bg-[#101114] border border-[#ffffff]/10 rounded-[2.5rem] p-10 md:p-16 shadow-2xl relative overflow-hidden">
+        <div className="w-full bg-[#101114] border border-[#ffffff]/10 rounded-[2rem] sm:rounded-[2.5rem] p-6 sm:p-10 md:p-16 shadow-2xl relative overflow-hidden">
           
-          <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-[#00DF81]/5 rounded-full blur-[120px] pointer-events-none"></div>
+          <div className="absolute top-0 right-0 w-[300px] h-[300px] sm:w-[600px] sm:h-[600px] bg-[#00DF81]/5 rounded-full blur-[120px] pointer-events-none"></div>
           <div className="absolute top-10 right-12 text-[10rem] font-black text-[#ffffff] opacity-[0.02] select-none leading-none pointer-events-none hidden lg:block uppercase">Terms</div>
 
-          <div className="relative z-10 text-[#ffffff]/80 leading-relaxed text-lg sm:text-[18px]">
+          <div className="relative z-10 text-[#ffffff]/80 leading-relaxed text-base sm:text-[18px] break-words">
 
             {/* HEADER */}
             <div className="mb-12 pb-12 border-b border-[#ffffff]/10">

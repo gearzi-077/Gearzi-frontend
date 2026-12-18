@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   TrendingUp, Package, Box, Users, Loader2,
   RefreshCw, ChevronDown, ChevronUp, Check, X, AlertCircle
@@ -6,13 +6,13 @@ import {
 import { rentalService, productService, getApiError } from '../../api/services';
 
 const StatCard = ({ icon: Icon, label, value, badge, isLoading }) => (
-  <div className="bg-[#121212] border border-[#ffffff]/10 rounded-2xl p-6 flex flex-col gap-4 hover:border-[#ffffff]/20 transition-colors">
+  <div className="bg-[#121212] border border-[#ffffff]/10 rounded-2xl p-4 sm:p-6 flex flex-col gap-3 sm:gap-4 min-w-0 hover:border-[#ffffff]/20 transition-colors">
     <div className="flex justify-between items-start">
       <div className="bg-[#ffffff]/5 p-3 rounded-xl border border-[#ffffff]/5">
         <Icon size={22} className="text-[#00DF81]" />
       </div>
       {badge !== undefined && (
-        <span className="text-[11px] font-bold text-[#00DF81] bg-[#00DF81]/10 px-2 py-1 rounded-lg">
+        <span className="text-[10px] sm:text-[11px] font-bold text-[#00DF81] bg-[#00DF81]/10 px-2 py-1 rounded-lg text-right">
           {badge}
         </span>
       )}
@@ -22,7 +22,7 @@ const StatCard = ({ icon: Icon, label, value, badge, isLoading }) => (
       {isLoading ? (
         <div className="h-8 w-20 bg-[#ffffff]/5 rounded-lg animate-pulse" />
       ) : (
-        <p className="text-3xl font-black text-white">{value}</p>
+        <p className="text-2xl sm:text-3xl font-black text-white truncate">{value}</p>
       )}
     </div>
   </div>
@@ -100,16 +100,16 @@ const RentalRow = ({ rental, productMap, onStatusUpdate }) => {
         className={`border-b border-[#ffffff]/5 transition-colors cursor-pointer ${isExpanded ? 'bg-[#ffffff]/3' : 'hover:bg-[#ffffff]/2'}`}
         onClick={() => setIsExpanded(!isExpanded)}
       >
-        <td className="px-6 py-4 text-sm font-bold text-white">
+        <td className="px-6 py-4 text-sm font-bold text-white whitespace-nowrap">
           ORD-{String(rental.id).padStart(3, '0')}
         </td>
         <td className="px-6 py-4 text-sm text-[#ffffff]/70 font-medium">
           {productName}
         </td>
-        <td className="px-6 py-4 text-sm text-[#ffffff]/60 font-medium">
+        <td className="px-6 py-4 text-sm text-[#ffffff]/60 font-medium whitespace-nowrap">
           {formatDate(rental.start_date)} – {formatDate(rental.end_date)}
         </td>
-        <td className="px-6 py-4 text-sm text-[#ffffff]/60 font-medium">
+        <td className="px-6 py-4 text-sm text-[#ffffff]/60 font-medium whitespace-nowrap">
           {rental.customer_phone || '—'}
         </td>
         <td className="px-6 py-4">
@@ -129,8 +129,9 @@ const RentalRow = ({ rental, productMap, onStatusUpdate }) => {
 
       {isExpanded && (
         <tr className="border-b border-[#ffffff]/5 bg-[#000000]/40">
-          <td colSpan={7} className="px-6 py-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <td colSpan={7} className="p-0">
+            {/* sticky + viewport width keeps the form on-screen while the wide table scrolls sideways on phones */}
+            <div className="sticky left-0 w-[calc(100vw-2rem-2px)] md:w-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
 
               {/* Left — Details */}
               <div className="space-y-3">
@@ -198,6 +199,7 @@ const RentalRow = ({ rental, productMap, onStatusUpdate }) => {
                       <label className={labelClass}>Quoted Amount (₹)</label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         value={form.quoted_amount}
                         onChange={(e) => setForm({ ...form, quoted_amount: e.target.value })}
                         placeholder={dailyRate ? `e.g. ${dailyRate}` : 'e.g. 2500'}
@@ -209,6 +211,7 @@ const RentalRow = ({ rental, productMap, onStatusUpdate }) => {
                       <label className={labelClass}>Advance Amount (₹)</label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         value={form.advance_amount}
                         onChange={(e) => setForm({ ...form, advance_amount: e.target.value })}
                         placeholder="e.g. 500"
@@ -235,7 +238,7 @@ const RentalRow = ({ rental, productMap, onStatusUpdate }) => {
                     </div>
                   )}
 
-                  <div className="flex gap-3 pt-1">
+                  <div className="flex flex-wrap gap-3 pt-1">
                     {(isPending || rental.status === 'rejected') && (
                       <button
                         onClick={(e) => { e.stopPropagation(); handleSubmit('approved'); }}
@@ -279,30 +282,35 @@ const RentalRow = ({ rental, productMap, onStatusUpdate }) => {
   );
 };
 
+const fetchDashboardData = () =>
+  Promise.all([rentalService.getAll(), productService.getAll()]);
+
 const Dashboard = () => {
   const [rentals, setRentals] = useState([]);
   const [products, setProducts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const fetchData = async () => {
-    setIsLoading(true);
+  const applyData = useCallback(([rentalsData, productsData]) => {
+    setRentals(rentalsData);
+    setProducts(productsData);
     setError(null);
-    try {
-      const [rentalsData, productsData] = await Promise.all([
-        rentalService.getAll(),
-        productService.getAll(),
-      ]);
-      setRentals(rentalsData);
-      setProducts(productsData);
-    } catch (err) {
-      setError(getApiError(err));
-    } finally {
-      setIsLoading(false);
-    }
+  }, []);
+
+  const fetchData = () => {
+    setIsLoading(true);
+    return fetchDashboardData()
+      .then(applyData, (err) => setError(getApiError(err)))
+      .finally(() => setIsLoading(false));
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    let active = true;
+    fetchDashboardData()
+      .then((data) => active && applyData(data), (err) => active && setError(getApiError(err)))
+      .finally(() => active && setIsLoading(false));
+    return () => { active = false; };
+  }, [applyData]);
 
   // Build product id → full product object map
   const productMap = products.reduce((acc, p) => {
@@ -322,11 +330,11 @@ const Dashboard = () => {
     .slice(0, 20);
 
   return (
-    <div className="bg-[#000000] text-white min-h-full p-6 lg:p-10">
+    <div className="bg-[#000000] text-white min-h-full shrink-0 p-4 sm:p-6 lg:p-10">
 
-      <div className="flex items-center justify-between mb-10">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-8 sm:mb-10">
         <div>
-          <h1 className="text-4xl font-black text-white tracking-tight">Dashboard</h1>
+          <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">Dashboard</h1>
           <p className="text-[#ffffff]/40 font-medium mt-1">Welcome to the Gearzi control center.</p>
         </div>
         <button
@@ -345,7 +353,7 @@ const Dashboard = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-8 sm:mb-10">
         <StatCard
           icon={TrendingUp}
           label="Total Revenue"
@@ -375,10 +383,10 @@ const Dashboard = () => {
       </div>
 
       <div className="bg-[#121212] border border-[#ffffff]/10 rounded-2xl overflow-hidden">
-        <div className="px-6 py-5 border-b border-[#ffffff]/10 flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-5 border-b border-[#ffffff]/10 flex items-center justify-between gap-3">
           <h2 className="text-lg font-black text-white">Recent Orders</h2>
           <span className="text-[11px] font-bold text-[#ffffff]/40 uppercase tracking-wider">
-            Click a row to review
+            Tap a row to review
           </span>
         </div>
 

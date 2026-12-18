@@ -45,6 +45,21 @@ export const categoryService = {
     const res = await client.get('/categories/');
     return res.data;
   },
+
+  create: async (data) => {
+    const res = await client.post('/categories/', data);
+    return res.data;
+  },
+
+  update: async (id, data) => {
+    const res = await client.put(`/categories/${id}`, data);
+    return res.data;
+  },
+
+  delete: async (id) => {
+    const res = await client.delete(`/categories/${id}`);
+    return res.data;
+  },
 };
 
 // ─────────────────────────────────────────
@@ -56,6 +71,21 @@ export const brandService = {
     const res = await client.get('/brands/');
     return res.data;
   },
+
+  create: async (data) => {
+    const res = await client.post('/brands/', data);
+    return res.data;
+  },
+
+  update: async (id, data) => {
+    const res = await client.put(`/brands/${id}`, data);
+    return res.data;
+  },
+
+  delete: async (id) => {
+    const res = await client.delete(`/brands/${id}`);
+    return res.data;
+  },
 };
 
 // ─────────────────────────────────────────
@@ -65,6 +95,21 @@ export const brandService = {
 export const shopService = {
   getAll: async () => {
     const res = await client.get('/shops/');
+    return res.data;
+  },
+
+  create: async (data) => {
+    const res = await client.post('/shops/', data);
+    return res.data;
+  },
+
+  update: async (id, data) => {
+    const res = await client.put(`/shops/${id}`, data);
+    return res.data;
+  },
+
+  delete: async (id) => {
+    const res = await client.delete(`/shops/${id}`);
     return res.data;
   },
 };
@@ -118,6 +163,28 @@ export const rentalService = {
 };
 
 // ─────────────────────────────────────────
+// CUSTOMERS (admin only)
+// ─────────────────────────────────────────
+
+export const userService = {
+  // GET /users/ — customers with rental counts
+  getCustomers: async () => {
+    const res = await client.get('/users/', { params: { role: 'customer' } });
+    return res.data;
+  },
+
+  getRentals: async (userId) => {
+    const res = await client.get(`/users/${userId}/rentals`);
+    return res.data;
+  },
+
+  setActive: async (userId, isActive) => {
+    const res = await client.patch(`/users/${userId}/status`, { is_active: isActive });
+    return res.data;
+  },
+};
+
+// ─────────────────────────────────────────
 // UPLOAD (admin only)
 // ─────────────────────────────────────────
 
@@ -142,7 +209,7 @@ export const getApiError = (error) => {
 
   // FastAPI validation errors return detail as an array of objects
   if (Array.isArray(detail)) {
-    return detail.map((e) => e.msg || JSON.stringify(e)).join(', ');
+    return detail.map((e) => (e.msg || JSON.stringify(e)).replace(/^Value error, /, '')).join(', ');
   }
 
   return (

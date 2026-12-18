@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { ShoppingCart, Filter, Search, Check, Loader2 } from 'lucide-react';
-import { useCart } from '../context/CartContext';
+import { useCart } from '../context/cart';
 import { productService, categoryService, brandService, getApiError } from '../api/services';
+import { optimizeImage, hideOnError } from '../utils/image';
 
 const Products = () => {
   const { addToCart } = useCart();
@@ -86,7 +87,7 @@ const handleAddToCart = (product) => {
   };
 
   return (
-    <div className="bg-[#000000] text-white flex-1 flex flex-col pt-16 pb-12 relative overflow-hidden">
+    <div className="bg-[#000000] text-white flex-1 flex flex-col pt-6 sm:pt-16 pb-12 relative overflow-hidden">
       <div className="w-full mx-auto px-4 sm:px-8 lg:px-16 2xl:px-32 flex-1 flex flex-col">
 
         {/* PAGE HEADER */}
@@ -102,7 +103,10 @@ const handleAddToCart = (product) => {
           <div className="relative w-full md:w-80">
             <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#ffffff]/40" />
             <input
-              type="text"
+              type="search"
+              enterKeyHint="search"
+              autoCorrect="off"
+              aria-label="Search gear"
               placeholder="Search gear..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -214,8 +218,11 @@ const handleAddToCart = (product) => {
 
                     {productImages[product.id] ? (
                       <img
-                        src={productImages[product.id]}
+                        src={optimizeImage(productImages[product.id])}
                         alt={product.name}
+                        loading="lazy"
+                        onError={hideOnError}
+                        decoding="async"
                         className="w-full h-full object-contain object-center transition-transform duration-500 group-hover:scale-105 opacity-90 group-hover:opacity-100"
                       />
                     ) : (
@@ -242,7 +249,8 @@ const handleAddToCart = (product) => {
                       </div>
                       <button
                         onClick={() => handleAddToCart(product)}
-                        className="bg-[#ffffff]/5 border border-[#ffffff]/10 text-white font-bold py-1.5 px-2.5 sm:py-2 sm:px-4 rounded-full flex items-center gap-1.5 sm:gap-2 hover:bg-[#00DF81] hover:border-[#00DF81] hover:text-[#000000] transition-colors shadow-sm"
+                        aria-label={`Add ${product.name} to cart`}
+                        className="bg-[#ffffff]/5 border border-[#ffffff]/10 text-white font-bold py-1.5 px-2.5 sm:py-2 sm:px-4 rounded-full flex items-center gap-1.5 sm:gap-2 min-h-[36px] hover:bg-[#00DF81] hover:border-[#00DF81] hover:text-[#000000] transition-colors shadow-sm"
                       >
                         <ShoppingCart size={14} className="sm:w-4 sm:h-4" />
                         <span className="text-[11px] sm:text-[13px]">Add</span>
@@ -274,12 +282,12 @@ const handleAddToCart = (product) => {
       </div>
 
       {/* TOAST */}
-      <div className={`fixed bottom-10 left-1/2 -translate-x-1/2 z-[100] transition-all duration-300 transform ${toast.show ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0 pointer-events-none'}`}>
+      <div role="status" aria-live="polite" className={`fixed bottom-safe-10 left-1/2 -translate-x-1/2 z-[100] w-max max-w-[calc(100vw-2rem)] transition-all duration-300 transform ${toast.show ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0 pointer-events-none'}`}>
         <div className="bg-[#121212] border border-[#00DF81]/30 text-white px-5 py-3 rounded-full shadow-[0_0_30px_rgba(0,223,129,0.15)] flex items-center gap-3 backdrop-blur-md">
-          <div className="bg-[#00DF81] text-[#000000] rounded-full p-1 border border-[#00DF81]">
+          <div className="bg-[#00DF81] text-[#000000] rounded-full p-1 border border-[#00DF81] shrink-0">
             <Check size={14} strokeWidth={3} />
           </div>
-          <span className="text-sm font-bold tracking-wide">
+          <span className="text-sm font-bold tracking-wide truncate">
             <span className="text-[#00DF81]">{toast.productName}</span> added to cart!
           </span>
         </div>

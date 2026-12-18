@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { X, Mail, Lock, User, Smartphone } from 'lucide-react';
-import { useAuth } from '../context/AuthProvider';
+import { useAuth } from '../context/AuthContext';
+import useBodyScrollLock from '../hooks/useBodyScrollLock';
 
-const AuthModal = ({ isOpen, onClose }) => {
+const AuthModal = ({ isOpen, onClose, onSuccess }) => {
   const [isLogin, setIsLogin] = useState(true);
   
   // Form States (UNCHANGED - your structure preserved)
@@ -13,7 +15,9 @@ const AuthModal = ({ isOpen, onClose }) => {
   const [fullName, setFullName] = useState('');
   
   // ✅ UPDATED: Get real backend functions + states from context
-  const { login, signup, error: authError, isLoading } = useAuth();
+  const { login, signup, error: authError, isLoading, clearError } = useAuth();
+
+  useBodyScrollLock(isOpen);
 
   if (!isOpen) return null;
 
@@ -25,9 +29,7 @@ const AuthModal = ({ isOpen, onClose }) => {
         // ✅ REAL BACKEND LOGIN: identifier can be email OR phone
         await login(emailOrPhone.trim(), password);
       } else {
-        // ✅ REAL BACKEND SIGNUP: use phone if provided, else email
-        const identifier = signupPhone.trim() || signupEmail.trim();
-        await signup(fullName.trim(), identifier, password);
+        await signup(fullName.trim(), { phone: signupPhone, email: signupEmail }, password);
       }
       
       // ✅ Success: clear form and close modal
@@ -36,34 +38,42 @@ const AuthModal = ({ isOpen, onClose }) => {
       setSignupPhone('');
       setPassword('');
       setFullName('');
+      onSuccess?.();
       onClose();
-    } catch (err) {
-      // ✅ Error handled by AuthContext (authError state) - UI shows below
+    } catch {
+      // Error is held in AuthContext (authError) and shown below the form
     }
   };
 
   return (
-    // Fixed wrapper covering the entire screen, forcing content to the absolute center
-    <div className="fixed inset-0 z-[100] w-screen h-screen flex items-center justify-center px-4">
-      
+    // Fixed, scrollable wrapper: on iOS the keyboard shrinks the visible area, so the
+    // form must be able to scroll instead of being clipped by a 100vh box.
+    <div
+      className="fixed inset-0 z-[1000] overflow-y-auto overscroll-contain"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isLogin ? 'Sign in' : 'Create an account'}
+    >
       {/* Blurred Dark Overlay */}
-      <div 
-        className="absolute inset-0 bg-[#000000]/70 backdrop-blur-md"
+      <div
+        className="fixed inset-0 bg-[#000000]/70 backdrop-blur-md"
         onClick={onClose}
       ></div>
 
+      <div className="relative min-h-[100dvh] flex items-center justify-center px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+1rem)] pointer-events-none">
       {/* Modal Box */}
-      <div className="relative bg-[#121212] border border-[#ffffff]/10 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in duration-200">
-        
+      <div className="relative pointer-events-auto bg-[#121212] border border-[#ffffff]/10 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden z-10">
+
         {/* X Close Button */}
-        <button 
+        <button
           onClick={onClose}
-          className="absolute top-5 right-5 text-[#ffffff]/60 hover:text-white transition-colors p-1.5 bg-[#ffffff]/5 hover:bg-[#ffffff]/10 rounded-full z-20"
+          aria-label="Close"
+          className="absolute top-4 right-4 p-2.5text-[#ffffff]/60 hover:text-white transition-colors p-1.5 bg-[#ffffff]/5 hover:bg-[#ffffff]/10 rounded-full z-20"
         >
           <X size={20} />
         </button>
 
-        <div className="p-8 md:p-10">
+        <div className="p-6 sm:p-8 md:p-10">
           
           {/* Header Texts */}
           <div className="text-center mb-8 pt-2">
@@ -85,7 +95,10 @@ const AuthModal = ({ isOpen, onClose }) => {
                     <User size={18} />
                   </div>
                   <input 
-                    type="text" 
+                    type="text"
+                    name="name"
+                    autoComplete="name"
+                    autoCapitalize="words"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Full Name" 
@@ -99,7 +112,10 @@ const AuthModal = ({ isOpen, onClose }) => {
                     <Smartphone size={18} />
                   </div>
                   <input 
-                    type="tel" 
+                    type="tel"
+                    name="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
                     value={signupPhone}
                     onChange={(e) => setSignupPhone(e.target.value)}
                     placeholder="Phone Number" 
@@ -113,7 +129,13 @@ const AuthModal = ({ isOpen, onClose }) => {
                     <Mail size={18} />
                   </div>
                   <input 
-                    type="email" 
+                    type="email"
+                    name="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={signupEmail}
                     onChange={(e) => setSignupEmail(e.target.value)}
                     placeholder="Email Address" 
@@ -132,7 +154,13 @@ const AuthModal = ({ isOpen, onClose }) => {
                   <User size={18} />
                 </div>
                 <input 
-                  type="text" 
+                  type="text"
+                  name="username"
+                  inputMode="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={emailOrPhone}
                   onChange={(e) => setEmailOrPhone(e.target.value)}
                   placeholder="Email or Mobile Number" 
@@ -148,7 +176,9 @@ const AuthModal = ({ isOpen, onClose }) => {
                 <Lock size={18} />
               </div>
               <input 
-                type="password" 
+                type="password"
+                name="password"
+                autoComplete={isLogin ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password" 
@@ -157,7 +187,13 @@ const AuthModal = ({ isOpen, onClose }) => {
               />
             </div>
 
-            {/* ✅ NEW: Show real backend errors here */}
+            {!isLogin && (
+              <p className="text-[11px] text-[#ffffff]/40 -mt-2 px-1">
+                At least 8 characters, with upper &amp; lower case letters and a number.
+              </p>
+            )}
+
+            {/* Backend errors */}
             {authError && (
               <p className="text-red-400 text-xs text-center -mt-2">
                 {authError}
@@ -174,9 +210,9 @@ const AuthModal = ({ isOpen, onClose }) => {
             {/* Forgot Password Link (Only on Sign In) */}
             {isLogin && (
               <div className="flex justify-end">
-                <button type="button" className="text-xs font-bold text-[#00DF81] hover:text-white transition-colors">
-                  Forgot password?
-                </button>
+                <Link to="/contact" onClick={onClose} className="text-xs font-bold text-[#00DF81] hover:text-white transition-colors py-1">
+                  Forgot password? Contact us
+                </Link>
               </div>
             )}
 
@@ -196,7 +232,7 @@ const AuthModal = ({ isOpen, onClose }) => {
               <p className="text-[#ffffff]/60 text-sm">
                 New to Gearzi?{' '}
                 <button 
-                  onClick={() => setIsLogin(false)}
+                  onClick={() => { setIsLogin(false); clearError(); }}
                   className="text-[#00DF81] font-bold hover:underline transition-all"
                 >
                   Click here to create an account
@@ -206,7 +242,7 @@ const AuthModal = ({ isOpen, onClose }) => {
               <p className="text-[#ffffff]/60 text-sm">
                 Already have an account?{' '}
                 <button 
-                  onClick={() => setIsLogin(true)}
+                  onClick={() => { setIsLogin(true); clearError(); }}
                   className="text-[#00DF81] font-bold hover:underline transition-all"
                 >
                   Sign in here
@@ -216,6 +252,7 @@ const AuthModal = ({ isOpen, onClose }) => {
           </div>
 
         </div>
+      </div>
       </div>
     </div>
   );

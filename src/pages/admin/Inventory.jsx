@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Plus, Pencil, Trash2, Search, Loader2, X,
   AlertCircle, Check, Upload, ImageIcon, Star
@@ -12,6 +12,8 @@ import {
   getApiError
 } from '../../api/services';
 import client from '../../api/client';
+import useBodyScrollLock from '../../hooks/useBodyScrollLock';
+import { optimizeImage, hideOnError } from '../../utils/image';
 
 // ─────────────────────────────────────────
 // Product Image API helpers
@@ -35,7 +37,7 @@ const productImageApi = {
 // Delete Confirmation Modal
 // ─────────────────────────────────────────
 const DeleteModal = ({ product, onConfirm, onCancel, isDeleting }) => (
-  <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+  <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
     <div className="bg-[#121212] border border-[#ffffff]/10 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
       <h3 className="text-lg font-black text-white mb-2">Delete Product?</h3>
       <p className="text-[#ffffff]/60 text-sm mb-6">
@@ -82,7 +84,7 @@ const ImageUploadField = ({ onUpload, isUploading, previewUrl }) => {
 
       {previewUrl ? (
         <div className="relative w-full h-40 bg-[#000000] border border-[#00DF81]/30 rounded-xl overflow-hidden flex items-center justify-center">
-          <img src={previewUrl} alt="Preview" className="h-full w-full object-contain p-2" />
+          <img src={optimizeImage(previewUrl)} alt="Preview" className="h-full w-full object-contain p-2" />
           <button
             type="button"
             onClick={() => onUpload(null)}
@@ -110,7 +112,7 @@ const ImageUploadField = ({ onUpload, isUploading, previewUrl }) => {
             <>
               <Upload size={24} className="text-[#ffffff]/20 group-hover:text-[#00DF81] transition-colors" />
               <span className="text-xs text-[#ffffff]/40 group-hover:text-[#ffffff]/60 font-medium transition-colors">
-                Click to upload image
+                Tap to upload image
               </span>
               <span className="text-[10px] text-[#ffffff]/20">JPG, PNG, WEBP, AVIF</span>
             </>
@@ -150,6 +152,8 @@ const ProductModal = ({ product, categories, brands, shops, onSave, onClose, isS
   const [uploadedImageData, setUploadedImageData] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
   const [imageError, setImageError] = useState(null);
+
+  useBodyScrollLock(true);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -196,11 +200,12 @@ const ProductModal = ({ product, categories, brands, shops, onSave, onClose, isS
   const labelClass = 'block text-[10px] font-black text-[#ffffff]/40 uppercase tracking-wider mb-1.5';
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-[#121212] border border-[#ffffff]/10 rounded-2xl p-6 w-full max-w-lg shadow-2xl my-4">
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 overflow-y-auto overscroll-contain">
+      <div className="min-h-[100dvh] flex items-center justify-center p-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+      <div className="bg-[#121212] border border-[#ffffff]/10 rounded-2xl p-5 sm:p-6 w-full max-w-lg shadow-2xl">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-lg font-black text-white">{product ? 'Edit Product' : 'Add New Gear'}</h3>
-          <button onClick={onClose} className="text-[#ffffff]/40 hover:text-white p-1.5 rounded-lg hover:bg-[#ffffff]/5 transition-colors">
+          <button onClick={onClose} aria-label="Close" className="text-[#ffffff]/40 hover:text-white p-2 -mr-2 rounded-lg hover:bg-[#ffffff]/5 transition-colors">
             <X size={18} />
           </button>
         </div>
@@ -230,15 +235,15 @@ const ProductModal = ({ product, categories, brands, shops, onSave, onClose, isS
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className={labelClass}>Daily Rate (₹) *</label>
-              <input name="daily_rate" type="number" value={form.daily_rate} onChange={handleChange} placeholder="500" className={inputClass} />
+              <input name="daily_rate" type="number" inputMode="decimal" value={form.daily_rate} onChange={handleChange} placeholder="500" className={inputClass} />
             </div>
             <div>
               <label className={labelClass}>Deposit (₹)</label>
-              <input name="deposit_amount" type="number" value={form.deposit_amount} onChange={handleChange} placeholder="Optional" className={inputClass} />
+              <input name="deposit_amount" type="number" inputMode="decimal" value={form.deposit_amount} onChange={handleChange} placeholder="Optional" className={inputClass} />
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             <div>
               <label className={labelClass}>Category</label>
               <select name="category_id" value={form.category_id} onChange={handleChange} className={inputClass}>
@@ -253,7 +258,7 @@ const ProductModal = ({ product, categories, brands, shops, onSave, onClose, isS
             </div>
             <div>
               <label className={labelClass}>Qty</label>
-              <input name="quantity" type="number" min="1" value={form.quantity} onChange={handleChange} className={inputClass} />
+              <input name="quantity" type="number" inputMode="numeric" min="1" value={form.quantity} onChange={handleChange} className={inputClass} />
             </div>
           </div>
 
@@ -267,11 +272,11 @@ const ProductModal = ({ product, categories, brands, shops, onSave, onClose, isS
           {product && (
             <div className="flex gap-6 pt-1">
               <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" name="is_available" checked={form.is_available} onChange={handleChange} className="accent-[#00DF81]" />
+                <input type="checkbox" name="is_available" checked={form.is_available} onChange={handleChange} className="accent-[#00DF81] w-5 h-5" />
                 <span className="text-sm text-white font-medium">Available</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" name="is_active" checked={form.is_active} onChange={handleChange} className="accent-[#00DF81]" />
+                <input type="checkbox" name="is_active" checked={form.is_active} onChange={handleChange} className="accent-[#00DF81] w-5 h-5" />
                 <span className="text-sm text-white font-medium">Active</span>
               </label>
             </div>
@@ -292,8 +297,29 @@ const ProductModal = ({ product, categories, brands, shops, onSave, onClose, isS
           </button>
         </div>
       </div>
+      </div>
     </div>
   );
+};
+
+// Products + lookups + first image of each product (no React state touched here)
+const fetchInventoryData = async () => {
+  const [products, categories, brands, shops] = await Promise.all([
+    productService.getAll(),
+    categoryService.getAll(),
+    brandService.getAll(),
+    shopService.getAll(),
+  ]);
+  const images = {};
+  await Promise.allSettled(
+    products.map(async (product) => {
+      try {
+        const list = await productImageApi.getByProduct(product.id);
+        if (list?.length > 0) images[product.id] = list[0].image_url;
+      } catch { /* no image */ }
+    })
+  );
+  return { products, categories, brands, shops, images };
 };
 
 // ─────────────────────────────────────────
@@ -316,6 +342,8 @@ const Inventory = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [successMsg, setSuccessMsg] = useState(null);
 
+  useBodyScrollLock(!!deleteProduct);
+
   // Featured IDs stored in localStorage
   const [featuredIds, setFeaturedIds] = useState(() => {
     try {
@@ -336,40 +364,28 @@ const Inventory = () => {
     saveFeaturedIds(updated);
   };
 
-  const fetchAll = async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const [p, c, b, s] = await Promise.all([
-        productService.getAll(),
-        categoryService.getAll(),
-        brandService.getAll(),
-        shopService.getAll(),
-      ]);
-      setProducts(p);
-      setCategories(c);
-      setBrands(b);
-      setShops(s);
+  const applyData = useCallback((data) => {
+    setProducts(data.products);
+    setCategories(data.categories);
+    setBrands(data.brands);
+    setShops(data.shops);
+    setProductImages(data.images);
+  }, []);
 
-      // Fetch image for each product in parallel
-      const imageMap = {};
-      await Promise.allSettled(
-        p.map(async (product) => {
-          try {
-            const images = await productImageApi.getByProduct(product.id);
-            if (images?.length > 0) imageMap[product.id] = images[0].image_url;
-          } catch { /* no image */ }
-        })
-      );
-      setProductImages(imageMap);
-    } catch (err) {
-      setError(getApiError(err));
-    } finally {
-      setIsLoading(false);
-    }
+  const fetchAll = () => {
+    setIsLoading(true);
+    return fetchInventoryData()
+      .then(applyData, (err) => setError(getApiError(err)))
+      .finally(() => setIsLoading(false));
   };
 
-  useEffect(() => { fetchAll(); }, []);
+  useEffect(() => {
+    let active = true;
+    fetchInventoryData()
+      .then((data) => active && applyData(data), (err) => active && setError(getApiError(err)))
+      .finally(() => active && setIsLoading(false));
+    return () => { active = false; };
+  }, [applyData]);
 
   const showSuccess = (msg) => {
     setSuccessMsg(msg);
@@ -419,8 +435,8 @@ const Inventory = () => {
   const handleDelete = async () => {
     setIsDeleting(true);
     try {
-      await productService.delete(deleteProduct.id);
-      showSuccess('Product deleted');
+      const res = await productService.delete(deleteProduct.id);
+      showSuccess(res?.message || 'Product deleted');
       setDeleteProduct(null);
       fetchAll();
     } catch (err) {
@@ -440,7 +456,7 @@ const Inventory = () => {
   );
 
   return (
-    <div className="bg-[#000000] text-white min-h-full p-6 lg:p-10">
+    <div className="bg-[#000000] text-white min-h-full shrink-0 p-4 sm:p-6 lg:p-10">
 
       {(showAddModal || editProduct) && (
         <ProductModal
@@ -462,9 +478,9 @@ const Inventory = () => {
         />
       )}
 
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
         <div>
-          <h1 className="text-4xl font-black text-white tracking-tight">Inventory</h1>
+          <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">Inventory</h1>
           <p className="text-[#ffffff]/40 font-medium mt-1">Manage your camera and lens stock efficiently.</p>
         </div>
         <button
@@ -478,7 +494,7 @@ const Inventory = () => {
       <div className="flex items-start gap-2 bg-[#ffffff]/3 border border-[#ffffff]/8 rounded-xl p-3 mb-6">
         <Star size={14} className="text-yellow-400 shrink-0 mt-0.5" />
         <p className="text-[#ffffff]/50 text-xs font-medium leading-relaxed">
-          Click <span className="text-yellow-400 font-bold">Feature</span> on any product to pin it on the Home page featured section. Saved on this device.
+          Tap <span className="text-yellow-400 font-bold">Feature</span> on any product to pin it on the Home page featured section. Saved on this device.
         </p>
       </div>
 
@@ -495,10 +511,14 @@ const Inventory = () => {
         </div>
       )}
 
-      <div className="bg-[#121212] border border-[#ffffff]/10 rounded-2xl p-4 mb-4">
+      <div className="bg-[#121212] border border-[#ffffff]/10 rounded-2xl p-3 sm:p-4 mb-4">
         <div className="relative">
           <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#ffffff]/30" />
           <input
+            type="search"
+            enterKeyHint="search"
+            autoCorrect="off"
+            aria-label="Search inventory"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name, category, or brand..."
@@ -537,19 +557,19 @@ const Inventory = () => {
                       <td className="px-4 py-4">
                         <div className="w-12 h-12 bg-[#000000] border border-[#ffffff]/5 rounded-xl flex items-center justify-center overflow-hidden shrink-0">
                           {imageUrl
-                            ? <img src={imageUrl} alt={product.name} className="w-full h-full object-contain p-1" />
+                            ? <img src={optimizeImage(imageUrl, 120)} alt={product.name} loading="lazy" onError={hideOnError} className="w-full h-full object-contain p-1" />
                             : <ImageIcon size={18} className="text-[#ffffff]/15" />
                           }
                         </div>
                       </td>
                       <td className="px-4 py-4">
-                        <p className="font-bold text-sm text-white">{product.name}</p>
+                        <p className="font-bold text-sm text-white min-w-[10rem]">{product.name}</p>
                         <p className="text-[11px] font-bold text-[#00DF81] uppercase tracking-wider mt-0.5">{getBrandName(product.brand_id)}</p>
                       </td>
                       <td className="px-4 py-4 text-sm text-[#ffffff]/60 font-medium">{getCategoryName(product.category_id)}</td>
-                      <td className="px-4 py-4 text-sm font-black text-white">₹{product.daily_rate}</td>
+                      <td className="px-4 py-4 text-sm font-black text-white whitespace-nowrap">₹{product.daily_rate}</td>
                       <td className="px-4 py-4">
-                        <span className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ${product.quantity > 0 ? 'bg-[#00DF81]/10 text-[#00DF81] border-[#00DF81]/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}`}>
+                        <span className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border whitespace-nowrap ${product.quantity > 0 ? 'bg-[#00DF81]/10 text-[#00DF81] border-[#00DF81]/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}`}>
                           {product.quantity} in stock
                         </span>
                       </td>
@@ -561,7 +581,7 @@ const Inventory = () => {
                       <td className="px-4 py-4">
                         <button
                           onClick={() => toggleFeatured(product.id)}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[11px] font-bold transition-all ${isFeatured ? 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20 hover:bg-yellow-500/20' : 'bg-[#ffffff]/5 text-[#ffffff]/30 border-[#ffffff]/10 hover:text-yellow-400 hover:border-yellow-500/20'}`}
+                          className={`flex items-center gap-1.5 px-3 py-2 rounded-lg border text-[11px] font-bold whitespace-nowrap transition-all ${isFeatured ? 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20 hover:bg-yellow-500/20' : 'bg-[#ffffff]/5 text-[#ffffff]/30 border-[#ffffff]/10 hover:text-yellow-400 hover:border-yellow-500/20'}`}
                         >
                           <Star size={12} className={isFeatured ? 'fill-yellow-400' : ''} />
                           {isFeatured ? 'Featured' : 'Feature'}
@@ -569,10 +589,10 @@ const Inventory = () => {
                       </td>
                       <td className="px-4 py-4">
                         <div className="flex items-center gap-2">
-                          <button onClick={() => setEditProduct(product)} className="p-2 bg-[#ffffff]/5 hover:bg-[#ffffff]/10 border border-[#ffffff]/10 rounded-lg text-white transition-colors">
+                          <button onClick={() => setEditProduct(product)} aria-label={`Edit ${product.name}`} className="p-2.5 bg-[#ffffff]/5 hover:bg-[#ffffff]/10 border border-[#ffffff]/10 rounded-lg text-white transition-colors">
                             <Pencil size={14} />
                           </button>
-                          <button onClick={() => setDeleteProduct(product)} className="p-2 bg-[#ffffff]/5 hover:bg-red-500/10 border border-[#ffffff]/10 hover:border-red-500/20 rounded-lg text-[#ffffff]/60 hover:text-red-400 transition-colors">
+                          <button onClick={() => setDeleteProduct(product)} aria-label={`Delete ${product.name}`} className="p-2.5 bg-[#ffffff]/5 hover:bg-red-500/10 border border-[#ffffff]/10 hover:border-red-500/20 rounded-lg text-[#ffffff]/60 hover:text-red-400 transition-colors">
                             <Trash2 size={14} />
                           </button>
                         </div>

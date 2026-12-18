@@ -1,10 +1,11 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ShoppingCart, User, Menu, X, LogOut, ShieldAlert, MapPin, Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 import AuthModal from './AuthModal';
-import { useAuth } from '../context/AuthProvider';
-import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/cart';
 import CartSlideOver from './CartSlideOver';
+import { isScrollLocked } from '../hooks/useBodyScrollLock';
 
 const Header = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -12,7 +13,7 @@ const Header = () => {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [isVisible, setIsVisible] = useState(true);
-  const [lastScrollY, setLastScrollY] = useState(0);
+  const lastScrollY = useRef(0);
   const [currentMonthDate, setCurrentMonthDate] = useState(() => {
     const t = new Date();
     return new Date(t.getFullYear(), t.getMonth(), 1);
@@ -27,42 +28,46 @@ const Header = () => {
   const { user, logout } = useAuth();
 
   const calendarRef = useRef(null);
+  // Set when login was started from the cart, so checkout resumes after signing in
+  const resumeCheckout = useRef(false);
   const location = useLocation();
 
   const handleMobileClick = () => setIsMobileMenuOpen(false);
   const isActive = (path) => location.pathname === path;
 
-  // Close auth modal when user logs in
-  useEffect(() => {
-    if (user && isAuthOpen) setIsAuthOpen(false);
-  }, [user]);
-
   // Scroll handler
   useEffect(() => {
     const handleScroll = () => {
-      const currentScrollY = window.scrollY;
-      if (currentScrollY > lastScrollY && currentScrollY > 50) {
+      // Ignore while a modal pins the body, and clamp iOS rubber-band overscroll
+      if (isScrollLocked()) return;
+      const maxScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
+      const currentScrollY = Math.min(Math.max(window.scrollY, 0), maxScroll);
+      const delta = currentScrollY - lastScrollY.current;
+      if (Math.abs(delta) < 6) return;
+      if (delta > 0 && currentScrollY > 50) {
         setIsVisible(false);
         setIsCalendarOpen(false);
         setIsMobileMenuOpen(false);
       } else {
         setIsVisible(true);
       }
-      setLastScrollY(currentScrollY);
+      lastScrollY.current = currentScrollY;
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [lastScrollY]);
+  }, []);
 
-  // Click outside calendar
+  // Tap/click outside the header closes calendar + menu.
+  // pointerdown, not mousedown: iOS doesn't fire mouse events when tapping non-clickable content.
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (calendarRef.current && !calendarRef.current.contains(event.target)) {
         setIsCalendarOpen(false);
+        setIsMobileMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handleClickOutside);
+    return () => document.removeEventListener('pointerdown', handleClickOutside);
   }, []);
 
   const formatDatePill = (start, end) => {
@@ -137,7 +142,7 @@ const Header = () => {
     const isCurrentMonth = today.getMonth() === month && today.getFullYear() === year;
 
     return (
-      <div className="absolute top-full mt-3 bg-[#121212]/95 backdrop-blur-xl border border-[#ffffff]/10 rounded-3xl p-6 shadow-2xl w-[320px] z-50 left-1/2 -translate-x-1/2 lg:left-auto lg:right-0 lg:translate-x-0">
+      <div className="absolute top-full mt-3 bg-[#121212]/95 backdrop-blur-xl border border-[#ffffff]/10 rounded-3xl p-5 sm:p-6 shadow-2xl w-[min(320px,calc(100vw-2.5rem))] max-h-[calc(100dvh-env(safe-area-inset-top)-12.5rem)] lg:max-h-none overflow-y-auto overscroll-contain no-scrollbar z-50 left-1/2 -translate-x-1/2 lg:left-auto lg:right-0 lg:translate-x-0">
         <div className="flex justify-between items-start mb-4">
           <div>
             <h3 className="text-xl font-bold text-white tracking-tight">Rental dates</h3>
@@ -149,11 +154,12 @@ const Header = () => {
             <button
               onClick={prevMonth}
               disabled={isCurrentMonth}
-              className={`p-1.5 rounded-full transition-colors ${isCurrentMonth ? 'text-[#ffffff]/20 cursor-not-allowed' : 'text-white hover:bg-[#ffffff]/10'}`}
+              aria-label="Previous month"
+              className={`p-2 rounded-full transition-colors ${isCurrentMonth ? 'text-[#ffffff]/20 cursor-not-allowed' : 'text-white hover:bg-[#ffffff]/10'}`}
             >
               <ChevronLeft size={18} />
             </button>
-            <button onClick={nextMonth} className="p-1.5 text-white hover:bg-[#ffffff]/10 rounded-full transition-colors">
+            <button onClick={nextMonth} aria-label="Next month" className="p-2 text-white hover:bg-[#ffffff]/10 rounded-full transition-colors">
               <ChevronRight size={18} />
             </button>
           </div>
@@ -174,14 +180,14 @@ const Header = () => {
             const isEnd = isSameDay(currentDate, endDate);
             const inRange = startDate && endDate && currentDate > startDate && currentDate < endDate;
             return (
-              <div key={day} className="relative flex items-center justify-center h-8">
+              <div key={day} className="relative flex items-center justify-center h-9">
                 {inRange && <div className="absolute inset-0 bg-[#00DF81]/20" />}
                 {isStart && endDate && <div className="absolute right-0 w-1/2 h-full bg-[#00DF81]/20" />}
                 {isEnd && startDate && <div className="absolute left-0 w-1/2 h-full bg-[#00DF81]/20" />}
                 <button
                   disabled={isPast}
                   onClick={() => handleDateClick(day)}
-                  className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+                  className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
                     isPast
                       ? 'text-[#ffffff]/20 cursor-not-allowed'
                       : (isStart || isEnd)
@@ -208,7 +214,7 @@ const Header = () => {
             <button
               key={quick.label}
               onClick={() => handleQuickSelect(quick.val)}
-              className="flex-1 py-1.5 bg-[#ffffff]/5 hover:bg-[#ffffff]/10 border border-[#ffffff]/10 rounded-full text-xs font-bold text-[#ffffff]/80 transition-colors"
+              className="flex-1 py-2 bg-[#ffffff]/5 hover:bg-[#ffffff]/10 border border-[#ffffff]/10 rounded-full text-xs font-bold text-[#ffffff]/80 transition-colors"
             >
               {quick.label}
             </button>
@@ -229,9 +235,9 @@ const Header = () => {
     <div className="relative w-full">
 
       {/* MAIN HEADER */}
-      <div className={`fixed top-6 z-50 w-full px-4 sm:px-8 lg:px-16 2xl:px-32 flex justify-center transition-transform duration-300 ease-in-out ${isVisible ? 'translate-y-0' : '-translate-y-[150%]'}`}>
+      <div className={`fixed top-safe-6 z-50 w-full px-4 sm:px-8 lg:px-16 2xl:px-32 flex justify-center transition-transform duration-300 ease-in-out ${isVisible ? 'translate-y-0' : '-translate-y-[calc(100%+4rem)]'}`}>
         <header className="w-full bg-[#121212]/95 backdrop-blur-md border border-[#ffffff]/10 rounded-3xl lg:rounded-full text-[#ffffff] shadow-2xl relative" ref={calendarRef}>
-          <div className="px-6 lg:px-10 py-4 flex items-center justify-between">
+          <div className="px-5 sm:px-6 lg:px-10 py-4 flex items-center justify-between">
 
             {/* LEFT WING */}
             <div className="flex-1 flex items-center gap-6 lg:gap-10 justify-start">
@@ -272,16 +278,17 @@ const Header = () => {
                 <Link to="/terms" className={`transition-colors ${isActive('/terms') ? 'text-[#00DF81]' : 'text-[#ffffff]/60 hover:text-white'}`}>Terms</Link>
               </nav>
 
-              <div className="flex items-center space-x-5 md:space-x-6">
+              <div className="flex items-center space-x-3 md:space-x-4">
 
                 {/* Cart Button */}
                 <button
                   onClick={() => setIsCartOpen(true)}
-                  className={`transition-colors relative ${isCartOpen ? 'text-[#00DF81]' : 'text-[#ffffff]/60 hover:text-white'}`}
+                  aria-label="Open cart"
+                  className={`p-2 transition-colors relative ${isCartOpen ? 'text-[#00DF81]' : 'text-[#ffffff]/60 hover:text-white'}`}
                 >
                   <ShoppingCart size={22} />
                   {cartItems.length > 0 && (
-                    <span className="absolute -top-2.5 -right-2.5 bg-[#00DF81] text-[#000000] text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
+                    <span className="absolute -top-0.5 -right-0.5 bg-[#00DF81] text-[#000000] text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
                       {cartItems.length}
                     </span>
                   )}
@@ -299,7 +306,7 @@ const Header = () => {
                       <div className="text-[#00DF81]"><User size={18} /></div>
                       <span className="font-semibold text-[14px] tracking-wide truncate max-w-[100px]">{user.name}</span>
                     </div>
-                    <button onClick={logout} className="text-[#ffffff]/60 hover:text-red-400 transition-colors flex items-center" title="Logout">
+                    <button onClick={logout} aria-label="Log out" className="text-[#ffffff]/60 hover:text-red-400 transition-colors flex items-center" title="Logout">
                       <LogOut size={18} />
                     </button>
                   </div>
@@ -313,7 +320,12 @@ const Header = () => {
                 )}
 
                 {/* Mobile Burger */}
-                <button className="lg:hidden text-[#ffffff]/60 hover:text-white transition-colors" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
+                <button
+                  className="lg:hidden p-2 -mr-2 text-[#ffffff]/60 hover:text-white transition-colors"
+                  aria-label={isMobileMenuOpen ? 'Close menu' : 'Open menu'}
+                  aria-expanded={isMobileMenuOpen}
+                  onClick={() => { setIsMobileMenuOpen(!isMobileMenuOpen); setIsCalendarOpen(false); }}
+                >
                   {isMobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
                 </button>
               </div>
@@ -331,8 +343,8 @@ const Header = () => {
                 </select>
               </div>
               <button
-                onClick={() => setIsCalendarOpen(!isCalendarOpen)}
-                className="flex items-center gap-2 pl-3 hover:text-[#00DF81] transition-colors"
+                onClick={() => { setIsCalendarOpen(!isCalendarOpen); setIsMobileMenuOpen(false); }}
+                className="flex items-center gap-2 pl-3 py-1 hover:text-[#00DF81] transition-colors"
               >
                 <CalendarIcon size={14} className={isCalendarOpen ? 'text-[#00DF81]' : 'text-[#ffffff]/60'} />
                 <span className="text-[13px] font-bold text-white whitespace-nowrap">
@@ -345,7 +357,7 @@ const Header = () => {
 
           {/* MOBILE BURGER MENU */}
           {isMobileMenuOpen && (
-            <div className="absolute top-full left-0 right-0 mt-3 bg-[#121212]/95 backdrop-blur-md border border-[#ffffff]/10 rounded-3xl p-6 flex flex-col gap-4 shadow-2xl lg:hidden mx-2">
+            <div className="absolute top-full left-0 right-0 mt-3 bg-[#121212]/95 backdrop-blur-md border border-[#ffffff]/10 rounded-3xl p-6 flex flex-col gap-4 shadow-2xl lg:hidden mx-2 max-h-[calc(100dvh-14rem)] overflow-y-auto overscroll-contain">
               <nav className="flex flex-col space-y-4">
                 <Link to="/" onClick={handleMobileClick} className={`text-base font-bold transition flex items-center border-b border-[#ffffff]/10 pb-3 ${isActive('/') ? 'text-[#00DF81]' : 'text-[#ffffff]/80 hover:text-white'}`}>Home</Link>
                 <Link to="/products" onClick={handleMobileClick} className={`text-base font-bold transition flex items-center border-b border-[#ffffff]/10 pb-3 ${isActive('/products') ? 'text-[#00DF81]' : 'text-[#ffffff]/80 hover:text-white'}`}>Products</Link>
@@ -370,6 +382,7 @@ const Header = () => {
                     </div>
                     <button
                       onClick={() => { logout(); handleMobileClick(); }}
+                      aria-label="Log out"
                       className="border border-[#ffffff]/20 hover:bg-red-500/10 hover:border-red-400 p-2 rounded-full text-white hover:text-red-400 transition-colors"
                     >
                       <LogOut size={18} />
@@ -390,8 +403,9 @@ const Header = () => {
       </div>
 
       {/* MOBILE STICKY PILL */}
-      <div className={`lg:hidden fixed top-4 z-40 w-full px-4 transition-all duration-300 ${!isVisible ? 'translate-y-0 opacity-100' : '-translate-y-20 opacity-0 pointer-events-none'}`}>
-        <div
+      <div className={`lg:hidden fixed top-safe-4 z-40 w-full px-4 transition-all duration-300 ${!isVisible ? 'translate-y-0 opacity-100' : '-translate-y-20 opacity-0 pointer-events-none'}`}>
+        <button
+          type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           className="flex items-center justify-center bg-[#121212]/95 backdrop-blur-xl border border-[#ffffff]/10 rounded-full px-5 py-3 shadow-2xl w-full cursor-pointer hover:border-[#ffffff]/30 transition-colors"
         >
@@ -403,18 +417,24 @@ const Header = () => {
             <CalendarIcon size={14} className="text-[#ffffff]/60" />
             <span className="text-[13px] font-bold text-white">{formatDatePill(startDate, endDate)}</span>
           </div>
-        </div>
+        </button>
       </div>
+
 
       <CartSlideOver
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
         onLoginClick={() => {
+          resumeCheckout.current = true;
           setIsCartOpen(false);
           setIsAuthOpen(true);
         }}
       />
-      <AuthModal isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} />
+      <AuthModal
+        isOpen={isAuthOpen}
+        onSuccess={() => { if (resumeCheckout.current) setIsCartOpen(true); }}
+        onClose={() => { resumeCheckout.current = false; setIsAuthOpen(false); }}
+      />
     </div>
   );
 };

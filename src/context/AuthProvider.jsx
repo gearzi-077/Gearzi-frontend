@@ -1,65 +1,71 @@
-import React, { useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { AuthContext } from './AuthContext';
+import { API_BASE } from '../api/client';
 
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used within an AuthProvider');
-  return context;
-};
+// FastAPI validation errors arrive as an array of { msg } objects
+const formatDetail = (detail) =>
+  Array.isArray(detail) ? detail.map((d) => d.msg.replace(/^Value error, /, '')).join(', ') : detail;
 
 // ─────────────────────────────────────────
 // Format phone number to international format
 // Defaults to +91 (India) if no country code is given
 // ─────────────────────────────────────────
 const formatPhone = (raw) => {
-  const cleaned = raw.replace(/[\s-]/g, '');
+  const cleaned = raw.replace(/[\s()-]/g, '');
   if (cleaned.startsWith('+')) return cleaned;
   return `+91${cleaned}`;
 };
 
+// Read the saved session synchronously so the first render already knows who is
+// logged in — otherwise a refresh on /admin redirects home before the effect runs.
+const readStoredSession = () => {
+  try {
+    const token = localStorage.getItem('gearzi_token');
+    const user = JSON.parse(localStorage.getItem('gearzi_user') || 'null');
+    return token && user ? { token, user } : { token: null, user: null };
+  } catch {
+    return { token: null, user: null };
+  }
+};
+
 const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [token, setToken] = useState(null);
+  const [user, setUser] = useState(() => readStoredSession().user);
+  const [token, setToken] = useState(() => readStoredSession().token);
   const [error, setError] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 
-  useEffect(() => {
-    const storedToken = localStorage.getItem('gearzi_token');
-    const storedUser = localStorage.getItem('gearzi_user');
-    if (storedToken && storedUser) {
-      setToken(storedToken);
-      setUser(JSON.parse(storedUser));
-      fetchCurrentUser(storedToken);
-    }
-  }, []);
-
-  const fetchCurrentUser = async (currentToken) => {
-    if (!currentToken) return;
-    try {
-      const res = await fetch(`${API_BASE}/auth/me`, {
-        headers: { 'Authorization': `Bearer ${currentToken}` }
-      });
-      if (res.ok) {
-        const userData = await res.json();
-        setUser(userData);
-        localStorage.setItem('gearzi_user', JSON.stringify(userData));
-      } else {
-        clearSession();
-      }
-    } catch (err) {
-      console.error('Session validation failed:', err);
-      clearSession();
-    }
-  };
-
-  const clearSession = () => {
+  const clearSession = useCallback(() => {
     localStorage.removeItem('gearzi_token');
     localStorage.removeItem('gearzi_user');
     setToken(null);
     setUser(null);
     setError(null);
-  };
+  }, []);
+
+  // Re-validate the saved session with the server (role / deactivation may have changed)
+  useEffect(() => {
+    const { token: storedToken } = readStoredSession();
+    if (!storedToken) return;
+
+    const validate = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/auth/me`, {
+          headers: { 'Authorization': `Bearer ${storedToken}` }
+        });
+        if (res.ok) {
+          const userData = await res.json();
+          setUser(userData);
+          localStorage.setItem('gearzi_user', JSON.stringify(userData));
+        } else if (res.status === 401 || res.status === 403) {
+          clearSession();
+        }
+      } catch (err) {
+        // Network error (offline, server waking up) — keep the session, don't log out
+        console.error('Session validation failed:', err);
+      }
+    };
+    validate();
+  }, [clearSession]);
 
   const login = useCallback(async (identifier, password) => {
     if (!identifier || !password) throw new Error('Identifier and password are required');
@@ -81,8 +87,8 @@ const AuthProvider = ({ children }) => {
         body: JSON.stringify(payload),
         cache: 'no-store',
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Login failed');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(formatDetail(data.detail) || 'Login failed');
 
       const userRes = await fetch(`${API_BASE}/auth/me`, {
         headers: {
@@ -107,17 +113,19 @@ const AuthProvider = ({ children }) => {
     }
   }, []);
 
-  const signup = useCallback(async (name, identifier, password) => {
-    if (!name || !identifier || !password) throw new Error('Name, identifier, and password are required');
+  // contact: { email?, phone? } — at least one is required; both are saved when given
+  const signup = useCallback(async (name, contact, password) => {
+    const email = contact.email?.trim() || null;
+    const phone = contact.phone?.trim() ? formatPhone(contact.phone) : null;
+    if (!name || (!email && !phone) || !password) {
+      throw new Error('Name, phone or email, and password are required');
+    }
     setIsLoading(true);
     setError(null);
     try {
       const payload = { name: name.trim(), password };
-      if (identifier.includes('@')) {
-        payload.email = identifier.trim();
-      } else {
-        payload.phone = formatPhone(identifier);
-      }
+      if (email) payload.email = email;
+      if (phone) payload.phone = phone;
       const res = await fetch(`${API_BASE}/auth/signup`, {
         method: 'POST',
         headers: {
@@ -127,9 +135,9 @@ const AuthProvider = ({ children }) => {
         body: JSON.stringify(payload),
         cache: 'no-store',
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Signup failed');
-      return await login(identifier, password);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(formatDetail(data.detail) || 'Signup failed');
+      return await login(phone || email, password);
     } catch (err) {
       setError(err.message);
       throw err;
@@ -140,7 +148,9 @@ const AuthProvider = ({ children }) => {
 
   const logout = useCallback(() => {
     clearSession();
-  }, []);
+  }, [clearSession]);
+
+  const clearError = useCallback(() => setError(null), []);
 
   const fetchWithAuth = useCallback(async (url, options = {}) => {
     const currentToken = localStorage.getItem('gearzi_token');
@@ -162,6 +172,7 @@ const AuthProvider = ({ children }) => {
       login,
       signup,
       logout,
+      clearError,
       fetchWithAuth,
       isAuthenticated: !!user,
       isAdmin: user?.role === 'admin',

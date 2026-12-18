@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { ArrowRight, ShoppingCart, Check, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useCart } from '../context/CartContext';
+import { useCart } from '../context/cart';
 import { productService, categoryService, brandService, getApiError } from '../api/services';
+import { optimizeImage, hideOnError } from '../utils/image';
 
 const Home = () => {
   const { addToCart } = useCart();
@@ -112,6 +113,8 @@ const handleAddToCart = (product) => {
         .animate-float-reverse { animation: float-reverse 8s ease-in-out 1s infinite; }
         .animate-glow { animation: pulse-glow 4s ease-in-out infinite; }
         .spin-origin-center { transform-origin: 400px 320px; }
+        /* Rings must spin around the lens centre; Safari needs transform-box set explicitly */
+        .animate-ring-1, .animate-ring-2 { transform-origin: 400px 320px; transform-box: view-box; }
         .animate-ring-1 { animation: spin-slow 20s linear infinite; }
         .animate-ring-2 { animation: spin-slow-reverse 25s linear infinite; }
         @keyframes scroll {
@@ -123,13 +126,13 @@ const handleAddToCart = (product) => {
           width: max-content;
           animation: scroll 30s linear infinite;
         }
-        .animate-scroll:hover { animation-play-state: paused; }
+        @media (hover: hover) { .animate-scroll:hover { animation-play-state: paused; } }
       `}</style>
 
       <div className="w-full mx-auto px-4 sm:px-8 lg:px-16 2xl:px-32 pt-4 pb-6 flex-1 flex flex-col">
 
         {/* HERO */}
-        <div className="bg-[#121212] border border-[#ffffff]/10 rounded-3xl p-8 md:p-12 relative overflow-hidden shadow-2xl flex flex-col items-center text-center justify-center min-h-[500px]">
+        <div className="bg-[#121212] border border-[#ffffff]/10 rounded-3xl p-8 md:p-12 relative overflow-hidden shadow-2xl flex flex-col items-center text-center justify-center min-h-[420px] sm:min-h-[500px]">
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0 opacity-40 md:opacity-60">
             <svg viewBox="0 0 800 600" className="w-full h-full max-w-[800px] animate-float" xmlns="http://www.w3.org/2000/svg">
               <defs>
@@ -206,7 +209,7 @@ const handleAddToCart = (product) => {
             </svg>
           </div>
 
-          <h1 className="text-4xl md:text-6xl font-extrabold mb-4 relative z-10 text-white tracking-tight">
+          <h1 className="text-[2.1rem] leading-tight sm:text-4xl md:text-6xl font-extrabold mb-4 relative z-10 text-white tracking-tight">
             Where Creators <span className="text-[#00DF81]" style={{ textShadow: '0 0 20px rgba(0,223,129,0.4)' }}>forge</span> their Visions
           </h1>
           <p className="text-lg md:text-xl text-[#ffffff]/80 max-w-2xl relative z-10 font-medium">
@@ -256,8 +259,11 @@ const handleAddToCart = (product) => {
 
                     {productImages[product.id] ? (
                       <img
-                        src={productImages[product.id]}
+                        src={optimizeImage(productImages[product.id])}
                         alt={product.name}
+                        loading="lazy"
+                        onError={hideOnError}
+                        decoding="async"
                         className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105 opacity-90 group-hover:opacity-100"
                       />
                     ) : (
@@ -284,7 +290,8 @@ const handleAddToCart = (product) => {
                       </div>
                       <button
                         onClick={() => handleAddToCart(product)}
-                        className="bg-[#ffffff]/5 border border-[#ffffff]/10 text-white font-bold py-1.5 px-2.5 sm:py-2 sm:px-4 rounded-full flex items-center gap-1.5 sm:gap-2 hover:bg-[#00DF81] hover:border-[#00DF81] hover:text-[#000000] transition-colors shadow-sm"
+                        aria-label={`Add ${product.name} to cart`}
+                        className="bg-[#ffffff]/5 border border-[#ffffff]/10 text-white font-bold py-1.5 px-2.5 sm:py-2 sm:px-4 rounded-full flex items-center gap-1.5 sm:gap-2 min-h-[36px] hover:bg-[#00DF81] hover:border-[#00DF81] hover:text-[#000000] transition-colors shadow-sm"
                       >
                         <ShoppingCart size={14} className="sm:w-4 sm:h-4" />
                         <span className="text-[11px] sm:text-[13px]">Add</span>
@@ -324,12 +331,12 @@ const handleAddToCart = (product) => {
       </div>
 
       {/* TOAST */}
-      <div className={`fixed bottom-10 left-1/2 -translate-x-1/2 z-[100] transition-all duration-300 transform ${toast.show ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0 pointer-events-none'}`}>
+      <div role="status" aria-live="polite" className={`fixed bottom-safe-10 left-1/2 -translate-x-1/2 z-[100] w-max max-w-[calc(100vw-2rem)] transition-all duration-300 transform ${toast.show ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0 pointer-events-none'}`}>
         <div className="bg-[#121212] border border-[#00DF81]/30 text-white px-5 py-3 rounded-full shadow-[0_0_30px_rgba(0,223,129,0.15)] flex items-center gap-3 backdrop-blur-md">
-          <div className="bg-[#00DF81] text-[#000000] rounded-full p-1 border border-[#00DF81]">
+          <div className="bg-[#00DF81] text-[#000000] rounded-full p-1 border border-[#00DF81] shrink-0">
             <Check size={14} strokeWidth={3} />
           </div>
-          <span className="text-sm font-bold tracking-wide">
+          <span className="text-sm font-bold tracking-wide truncate">
             <span className="text-[#00DF81]">{toast.productName}</span> added to cart!
           </span>
         </div>

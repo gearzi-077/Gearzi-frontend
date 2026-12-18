@@ -1,28 +1,32 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Package, BarChart, LogOut, Menu, X, Home } from 'lucide-react';
-// import { useAuth } from '../context/AuthContext'; // Uncomment this to use your logout logic
+import { LayoutDashboard, Package, Users, Layers, LogOut, Menu, X, Home } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import useBodyScrollLock from '../hooks/useBodyScrollLock';
 
 const AdminLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  // const { logout } = useAuth(); // Uncomment when auth is fully wired up
+  const { logout } = useAuth();
+
+  useBodyScrollLock(isSidebarOpen);
 
   // Define your admin routes here
   const navItems = [
     { path: '/admin/dashboard', icon: <LayoutDashboard size={20} />, label: 'Dashboard' },
     { path: '/admin/inventory', icon: <Package size={20} />, label: 'Inventory' },
-    { path: '/admin/analytics', icon: <BarChart size={20} />, label: 'Analytics' },
+    { path: '/admin/customers', icon: <Users size={20} />, label: 'Customers' },
+    { path: '/admin/catalog', icon: <Layers size={20} />, label: 'Catalog setup' },
   ];
 
   return (
-    <div className="flex h-screen bg-[#000000] text-white overflow-hidden">
+    <div className="flex h-screen h-[100dvh] bg-[#000000] text-white overflow-hidden">
       
       {/* ========================================= */}
       {/* MOBILE TOP NAVIGATION BAR                 */}
       {/* ========================================= */}
-      <div className="md:hidden fixed top-0 left-0 right-0 h-16 bg-[#121212] border-b border-[#ffffff]/10 flex items-center justify-between px-4 z-40 shadow-md">
+      <div className="md:hidden fixed top-0 left-0 right-0 h-[calc(env(safe-area-inset-top)+4rem)] pt-safe bg-[#121212] border-b border-[#ffffff]/10 flex items-center justify-between px-4 z-40 shadow-md">
         <div className="flex items-center gap-2">
             <span className="text-xl font-black text-white italic tracking-tighter">Gearzi</span>
             <span className="text-[#00DF81] text-[10px] font-bold uppercase tracking-widest mt-1">Admin</span>
@@ -31,6 +35,7 @@ const AdminLayout = () => {
         {/* Hamburger Menu Button */}
         <button 
           onClick={() => setIsSidebarOpen(true)} 
+          aria-label="Open menu"
           className="text-[#ffffff]/80 hover:text-[#00DF81] transition-colors p-2"
         >
           <Menu size={24} />
@@ -50,7 +55,7 @@ const AdminLayout = () => {
       {/* ========================================= */}
       {/* MAIN SIDEBAR (Responsive)                 */}
       {/* ========================================= */}
-      <div className={`fixed md:static inset-y-0 left-0 z-50 w-64 bg-[#0a0a0a] border-r border-[#ffffff]/10 transform transition-transform duration-300 ease-in-out flex flex-col ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
+      <div className={`fixed md:static inset-y-0 left-0 z-50 w-64 max-w-[85vw] pt-safe md:pt-0 bg-[#0a0a0a] border-r border-[#ffffff]/10 transform transition-transform duration-300 ease-in-out flex flex-col ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
         
         {/* Sidebar Header / Logo */}
         <div className="h-16 md:h-20 flex items-center justify-between px-6 border-b border-[#ffffff]/10">
@@ -62,7 +67,8 @@ const AdminLayout = () => {
             {/* Mobile Close 'X' Button */}
             <button 
               onClick={() => setIsSidebarOpen(false)} 
-              className="md:hidden text-[#ffffff]/60 hover:text-white p-1"
+              aria-label="Close menu"
+              className="md:hidden text-[#ffffff]/60 hover:text-white p-2 -mr-2"
             >
               <X size={20} />
             </button>
@@ -93,7 +99,7 @@ const AdminLayout = () => {
         {/* ========================================= */}
         {/* BOTTOM ACTIONS (Exit & Logout)            */}
         {/* ========================================= */}
-        <div className="p-4 border-t border-[#ffffff]/10 space-y-2 pb-6">
+        <div className="p-4 border-t border-[#ffffff]/10 space-y-2 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           
           {/* 1. Exit Admin (Go back to Store without logging out) */}
           <button 
@@ -107,7 +113,7 @@ const AdminLayout = () => {
           {/* 2. Full Logout */}
           <button 
             onClick={() => {
-                // logout(); // Call your logout function here
+                logout();
                 navigate('/');
             }}
             className="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-[#ff4444]/80 hover:bg-[#ff4444]/10 hover:text-[#ff4444] transition-all duration-200"
@@ -121,8 +127,8 @@ const AdminLayout = () => {
       {/* ========================================= */}
       {/* MAIN DASHBOARD CONTENT AREA                 */}
       {/* ========================================= */}
-      <div className="flex-1 flex flex-col h-screen overflow-hidden pt-16 md:pt-0">
-          <main className="flex-1 overflow-y-auto bg-[#121212] p-4 md:p-8">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden pt-[calc(env(safe-area-inset-top)+4rem)] md:pt-0">
+          <main className="flex-1 overflow-y-auto overscroll-contain bg-[#121212] md:p-8 pb-safe">
             
             {/* The active page component gets injected here */}
             <Outlet />

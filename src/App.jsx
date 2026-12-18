@@ -1,4 +1,3 @@
-import React from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 
@@ -18,7 +17,8 @@ import Terms from './pages/Terms';
 // Admin Pages
 import Dashboard from './pages/admin/Dashboard';
 import Inventory from './pages/admin/Inventory';
-import Analytics from './pages/admin/Analytics';
+import Customers from './pages/admin/Customers';
+import Catalog from './pages/admin/Catalog';
 
 const AnimatedRoutes = () => {
   const location = useLocation();
@@ -46,7 +46,8 @@ const AnimatedRoutes = () => {
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<PageTransition><Dashboard /></PageTransition>} />
           <Route path="inventory" element={<PageTransition><Inventory /></PageTransition>} />
-          <Route path="analytics" element={<PageTransition><Analytics /></PageTransition>} />
+          <Route path="customers" element={<PageTransition><Customers /></PageTransition>} />
+          <Route path="catalog" element={<PageTransition><Catalog /></PageTransition>} />
         </Route>
 
       </Routes>

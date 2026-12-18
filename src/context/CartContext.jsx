@@ -1,10 +1,5 @@
-import React, { createContext, useContext, useState } from 'react';
-
-const CartContext = createContext();
-
-export const useCart = () => {
-  return useContext(CartContext);
-};
+import { useState } from 'react';
+import { CartContext } from './cart';
 
 // ─────────────────────────────────────────
 // Helper: normalize product from API to cart item shape
