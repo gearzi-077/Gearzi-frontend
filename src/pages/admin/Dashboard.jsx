@@ -172,6 +172,25 @@ const RentalRow = ({ rental, productMap, onStatusUpdate }) => {
                   </div>
                 </div>
 
+                {(rental.customer_location || rental.customer_latitude != null) && (
+                  <div className="bg-[#121212] border border-[#ffffff]/5 rounded-xl p-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[10px] text-[#ffffff]/40 font-bold uppercase tracking-wider mb-1">Customer Location</p>
+                      <p className="text-sm font-bold text-white break-words">{rental.customer_location || 'Pinned on map'}</p>
+                    </div>
+                    {rental.customer_latitude != null && rental.customer_longitude != null && (
+                      <a
+                        href={`https://maps.google.com/?q=${rental.customer_latitude},${rental.customer_longitude}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 text-xs font-bold text-[#00DF81] bg-[#00DF81]/10 border border-[#00DF81]/20 px-3 py-2 rounded-lg hover:bg-[#00DF81]/20 transition-colors"
+                      >
+                        Open map ↗
+                      </a>
+                    )}
+                  </div>
+                )}
+
                 {rental.notes && (
                   <div className="bg-[#121212] border border-[#ffffff]/5 rounded-xl p-3">
                     <p className="text-[10px] text-[#ffffff]/40 font-bold uppercase tracking-wider mb-1">Customer Notes</p>

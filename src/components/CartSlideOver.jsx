@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { X, Trash2, Minus, Plus, ShoppingCart, ArrowRight, Check, Loader2, AlertCircle } from 'lucide-react';
+import { X, Trash2, Minus, Plus, ShoppingCart, ArrowRight, Check, Loader2, AlertCircle, MapPin, LocateFixed } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useCart } from '../context/cart';
 import { useAuth } from '../context/AuthContext';
@@ -23,6 +23,39 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
   const [submitError, setSubmitError] = useState(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [checkoutPhone, setCheckoutPhone] = useState('');
+  const [locationText, setLocationText] = useState('');
+  const [coords, setCoords] = useState(null); // { lat, lng, accuracy }
+  const [locating, setLocating] = useState(false);
+  const [geoMessage, setGeoMessage] = useState(null);
+
+  // Ask the browser for the customer's GPS position (needs HTTPS + permission)
+  const handleUseMyLocation = () => {
+    if (!('geolocation' in navigator)) {
+      setGeoMessage('Location is not supported on this device — please type your area instead.');
+      return;
+    }
+    setLocating(true);
+    setGeoMessage(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+          accuracy: Math.round(pos.coords.accuracy),
+        });
+        setLocating(false);
+      },
+      (err) => {
+        setLocating(false);
+        setGeoMessage(
+          err.code === err.PERMISSION_DENIED
+            ? 'Location permission was denied. You can allow it in your browser settings, or just type your area.'
+            : 'Could not get your location — please type your area instead.'
+        );
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+    );
+  };
 
   // Pricing
   const subtotal = cartItems.reduce((acc, item) => acc + item.dailyRate * item.days, 0);
@@ -73,6 +106,12 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
       return;
     }
 
+    const location = locationText.trim();
+    if (location.length < 3) {
+      setSubmitError('Please enter your area / location so we can arrange the nearest pickup.');
+      return;
+    }
+
     setIsSubmitting(true);
     setSubmitError(null);
 
@@ -83,6 +122,9 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
           customer_phone: phone,
           start_date: toLocalDateTime(startDate),
           end_date: toLocalDateTime(endDate),
+          customer_location: location,
+          customer_latitude: coords?.lat ?? null,
+          customer_longitude: coords?.lng ?? null,
           notes: `Rental request for ${item.title}. Duration: ${item.days} day(s).`,
         })
       );
@@ -280,6 +322,51 @@ const CartSlideOver = ({ isOpen, onClose, onLoginClick }) => {
                   placeholder="+91XXXXXXXXXX"
                   className="w-full bg-[#000000] border border-[#ffffff]/10 rounded-xl px-4 py-2.5 text-white text-sm font-medium placeholder-[#ffffff]/20 focus:outline-none focus:border-[#00DF81]/50 transition-colors"
                 />
+              </div>
+            )}
+
+            {/* Customer location — lets the owner arrange the nearest shop */}
+            {user && (
+              <div className="mb-4">
+                <label htmlFor="checkout-location" className="block text-[10px] font-black text-[#ffffff]/40 uppercase tracking-wider mb-1.5">
+                  Your Area / Location
+                </label>
+                <input
+                  id="checkout-location"
+                  type="text"
+                  autoComplete="street-address"
+                  maxLength={300}
+                  value={locationText}
+                  onChange={(e) => setLocationText(e.target.value)}
+                  placeholder="e.g. Kakkanad, Kochi"
+                  className="w-full bg-[#000000] border border-[#ffffff]/10 rounded-xl px-4 py-2.5 text-white text-sm font-medium placeholder-[#ffffff]/20 focus:outline-none focus:border-[#00DF81]/50 transition-colors"
+                />
+                <div className="flex items-center justify-between gap-2 mt-2">
+                  {coords ? (
+                    <span className="flex items-center gap-1.5 text-[11px] font-bold text-[#00DF81]">
+                      <MapPin size={13} /> Location pinned{coords.accuracy ? ` (±${coords.accuracy} m)` : ''}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-[#ffffff]/40">Optional: share your exact spot</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={coords ? () => setCoords(null) : handleUseMyLocation}
+                    disabled={locating}
+                    className="flex items-center gap-1.5 text-[11px] font-bold px-3 py-2 rounded-lg bg-[#ffffff]/5 hover:bg-[#ffffff]/10 text-white transition-colors disabled:opacity-50 shrink-0"
+                  >
+                    {locating ? (
+                      <><Loader2 size={13} className="animate-spin" /> Locating…</>
+                    ) : coords ? (
+                      <>Remove pin</>
+                    ) : (
+                      <><LocateFixed size={13} /> Use my location</>
+                    )}
+                  </button>
+                </div>
+                {geoMessage && (
+                  <p className="text-[11px] text-amber-400 mt-1.5">{geoMessage}</p>
+                )}
               </div>
             )}
 
